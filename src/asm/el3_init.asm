@@ -32,6 +32,11 @@ el3_init:
         mov     ax, EL3_CFG_ENA
         out     dx, ax
         pop     dx
+        ; Leave Window 0 before the resets below: only Select Window is valid there (p. 7-22), and the
+        ; ID-port activation / el3_load_mac_io / media_select all leave a 3C509 in Window 0. (3C515:
+        ; unchanged.)
+        mov     ax, EL3_CMD_SELECT_WINDOW | EL3_W1_OPERATING
+        out     dx, ax
 .no_ena:
 
         ; --- reset the TX and RX engines, waiting out CmdInProgress after each (Linux corkscrew_open /
