@@ -26,5 +26,7 @@ EL3_ID_ACTIVATE_SETIO   equ 0xE0     ; alt: OR with (io_base >> 4) to override t
 ; ---- Window 0 setup registers (3C509B; 3Com 09-0398-002B ch. 7) ----
 EL3_W0_CONFIG_CTRL      equ 0x04     ; Configuration Control (p. 7-15)
 EL3_CFG_ENA             equ 0x0001   ;   bit 0 ENA: enable the IRQ drivers (ISA: driver must set it)
+EL3_EE_SW_INFO          equ 0x0D     ; EEPROM Software Information word (p. 7-26)
+EL3_EE_SWINFO_LBD       equ 0x4000   ;   bit 14 LBD: 1 = link beat disabled (clear Window 4 bit 7)
 
 %endif ; EL3_TOMAHAWK_INC

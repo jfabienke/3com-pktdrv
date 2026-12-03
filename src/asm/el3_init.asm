@@ -63,6 +63,7 @@ el3_init:
         pop     dx                          ; DX = command register again
 
         ; --- transceiver (media_select chose g_media): make the card use it ---
+        mov     byte [g_lbd], 0
         cmp     byte [g_nic_gen], 0
         je      .xcvr509
         ; 3C515: InternalConfig xcvrSelect (Window 3, bits 20-22 = high word bits 4-6)
@@ -87,7 +88,7 @@ el3_init:
         ; 3C509: only an explicit /m= rewrites the address configuration's transceiver bits (the EEPROM value
         ; is already there)
         cmp     byte [g_media_src], 2
-        jne     .media
+        jne     .lbd509
         mov     ax, EL3_CMD_SELECT_WINDOW | EL3_W0_SETUP
         out     dx, ax
         push    dx
@@ -102,6 +103,27 @@ el3_init:
         or      ax, cx
         out     dx, ax
         pop     dx
+        jmp     .media
+.lbd509:
+        ; 3C509 TP chosen by the EEPROM (or the RJ45 default): the EEPROM Software Information word's LBD
+        ; bit says whether to set link beat (Window 4 bit 7): 0 -> set, 1 -> leave clear (p. 7-26). An
+        ; explicit /m=tp wins and keeps link beat on. Then re-read word 3 so the Product ID stays in the
+        ; EEPROM Data register (p. 7-22).
+        cmp     byte [g_media], MEDIA_TP
+        jne     .media
+        mov     ax, EL3_CMD_SELECT_WINDOW | EL3_W0_SETUP
+        out     dx, ax
+        push    dx
+        push    bp
+        mov     bp, EL3_W0_EE_CMD
+        mov     ax, EL3_EE_SW_INFO
+        call    el3_ee_word
+        and     ah, EL3_EE_SWINFO_LBD >> 8
+        mov     [g_lbd], ah
+        mov     ax, EL3_EE_PROD_ID
+        call    el3_ee_word
+        pop     bp
+        pop     dx
 .media:
         ; --- media: Window 4 -- 10BASE-T link beat + jabber guard, AUI SQE, 100BASE-TX/FX link detect,
         ;     BNC/MII nothing (Linux media_tbl), keeping the other bits ---
@@ -115,7 +137,10 @@ el3_init:
         mov     cl, [g_media]
         cmp     cl, MEDIA_TP
         jne     .m_aui
-        or      ax, EL3_MEDIA_LBEAT_ENABLE | EL3_MEDIA_JABBER_ENABLE
+        or      ax, EL3_MEDIA_JABBER_ENABLE
+        cmp     byte [g_lbd], 0             ; 3C509 EEPROM LBD (above): link beat stays off
+        jne     .m_set
+        or      ax, EL3_MEDIA_LBEAT_ENABLE
         jmp     .m_set
 .m_aui:
         cmp     cl, MEDIA_AUI

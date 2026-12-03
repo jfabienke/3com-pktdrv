@@ -114,6 +114,7 @@ g_link_mbit:    resb 1          ; link rate from the transceiver: 10 / 100 / 0 =
 g_media_req:    resb 1          ; /m= request: MEDIA_* + 1, 0 = none (cleared at start)
 g_media:        resb 1          ; the chosen MEDIA_* code (media_select)
 g_media_src:    resb 1          ; where it came from: 0 default (RJ45), 1 EEPROM, 2 /m=
+g_lbd:          resb 1          ; 3C509 TP without /m=: EEPROM LBD set -> leave link beat off (el3_init)
 g_vds_cold_held: resb 1         ; 1 = cold_dds holds the VDS lock on the cold probe span (V86)
                 alignb 2
 cold_dds:       resb 16         ; VDS DDS for the cold probe span [bm_test_buf, coh_probe_end)
