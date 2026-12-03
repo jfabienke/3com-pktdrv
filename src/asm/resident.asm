@@ -315,6 +315,13 @@ tx_status_drain:
         add     dx, EL3_CMD
         mov     ax, EL3_CMD_TX_RESET
         out     dx, ax
+        ; 3C509 (mask bit 0 clear): TX Reset is a starred command -- wait out CmdInProgress before the
+        ; next command (p. 6-2, 6-6; held while a frame is still on the wire). Both callers run with
+        ; IF=0, as p. 6-15 requires. isr_wait_cmd is bounded and keeps CX. 3C515: unchanged.
+        test    byte [g_txs_mask], 1
+        jnz     .tx_enable
+        call    isr_wait_cmd
+.tx_enable:
         mov     ax, EL3_CMD_TX_ENABLE
         out     dx, ax
         mov     ax, [g_tx_start]              ; per-generation TX-start (early vs store-forward)
