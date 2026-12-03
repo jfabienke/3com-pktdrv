@@ -175,6 +175,7 @@ g_nic_io:       resw 1              ; detected I/O base (command reg at +0x0E, w
 g_nic_irq:      resw 1              ; detected IRQ
 g_w1_base:      resw 1              ; Window-1 data-register base = io_base + gen delta (FIFO/status/free)
 g_tx_start:     resw 1              ; precomputed SET_TX_START command (early-start vs store-and-forward)
+g_ack_cmd:      resw 1              ; precomputed AckIntr "all but TxComplete": 68FBh 3C509, 6FFBh 3C515 (build_plan)
 g_use_dma:      resb 1             ; 1 = bus-master DMA TX active (3C515, >=286): single-transfer on 286, ring on 386+
 g_use_large:    resb 1             ; 1 = FDDI-sized large frames active (/j AND 3C515): allowLargePackets
 g_rx_len_mask:  resw 1             ; RX length mask: 0x07FF std, 0x1FFF when large (13-bit 3C515 field)
@@ -1638,6 +1639,14 @@ link_speed:
 ; store-and-forward). The PIO datapath FIFO immediate is the Window-1 base.
 ;------------------------------------------------------------------------------
 build_plan:
+        ; AckIntr argument for "acknowledge every source but TxComplete" (the ISR acks TxComplete only
+        ; where it services it). The 3C509 encoding is 0110 1 000 xxxx xxxx: bits 10:8 must be 0
+        ; (3Com 09-0398-002B p. 6-3, 6-7) -> 00FBh. The 3C515 keeps 07FBh (bits 9/10 = Dn/UpComplete).
+        mov     word [g_ack_cmd], EL3_CMD_ACK_INTR | (0x07FF & ~EL3_ST_TX_COMPLETE)
+        cmp     byte [g_nic_gen], 0
+        jne     .ack_done
+        mov     word [g_ack_cmd], EL3_CMD_ACK_INTR | (0x00FF & ~EL3_ST_TX_COMPLETE)
+.ack_done:
         mov     ax, EL3_W1_DELTA_3C509                       ; default: 3C509/B layout
         cmp     byte [g_nic_gen], 0
         je      .gen_done

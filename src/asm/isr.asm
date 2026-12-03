@@ -298,10 +298,10 @@ nic_isr:
 .recv_done:
         mov     dx, [g_nic_io]
         add     dx, EL3_CMD
-        mov     ax, EL3_CMD_ACK_INTR | (0x07FF & ~EL3_ST_TX_COMPLETE)
-                                                ; ack all latched sources (11-bit field: incl
+        mov     ax, [g_ack_cmd]                 ; ack all latched sources (3C515: 11-bit field, incl
                                                 ; UpComplete bit 10 / DnComplete bit 9 -- 0x00FF
-                                                ; left the bus-master RX IRQ un-acked -> storm)
+                                                ; left the bus-master RX IRQ un-acked -> storm;
+                                                ; 3C509: bits 10:8 must be 0, p. 6-7 -> 00FBh)
                                                 ; EXCEPT TxComplete, acked only where serviced
         out     dx, ax
         ; A TxComplete that latched after the loop's last read is still pending: service it now. The

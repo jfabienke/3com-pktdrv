@@ -161,8 +161,10 @@ el3_init:
         mov     ax, EL3_CMD_SET_RX_FILTER | EL3_RXF_STATION | EL3_RXF_BROADCAST
         out     dx, ax
 
-        ; clear any latched interrupts
-        mov     ax, EL3_CMD_ACK_INTR | 0x07FF
+        ; clear any latched interrupts: g_ack_cmd + TxComplete = 68FFh on the 3C509 (bits 10:8 must be 0,
+        ; p. 6-7), 6FFFh on the 3C515 (build_plan)
+        mov     ax, [g_ack_cmd]
+        or      al, EL3_ST_TX_COMPLETE
         out     dx, ax
 
         ; hardware statistics on (Window 6 counters: frames TX/RX OK, collisions -- 3cdiag reads them)
