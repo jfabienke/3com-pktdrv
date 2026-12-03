@@ -212,9 +212,32 @@ el3_load_mac_io:
         xor     di, di                     ; EEPROM word index 0..2
         xor     si, si                     ; byte offset into g_mac
 .macw:
+        mov     ax, di
+        call    el3_ee_word
+        mov     [g_mac + si], ah
+        mov     [g_mac + si + 1], al
+        add     si, 2
+        inc     di
+        cmp     di, 3
+        jb      .macw
+        ; 3C509 (ISA): leave the Product ID (word 3) in the EEPROM Data register after using the EEPROM,
+        ; so EISA configuration software can still identify the card after a warm boot (3Com 09-0398-002B
+        ; p. 7-22). 3C515: unchanged.
+        cmp     byte [g_nic_gen], 0
+        jne     .done
+        mov     ax, EL3_EE_PROD_ID
+        call    el3_ee_word
+.done:
+        ret
+
+;------------------------------------------------------------------------------
+; el3_ee_word -- read one EEPROM word through the Window 0 EEPROM registers (card in Window 0).
+; in: AX = word address, BX = I/O base, BP = EEPROM command offset (EL3_W0_EE_CMD / EL3_CS_W0_EE_CMD).
+; out: AX = the word. Clobbers DX.
+;------------------------------------------------------------------------------
+el3_ee_word:
         mov     dx, bx
         add     dx, bp                     ; EEPROM command register
-        mov     ax, di
         or      ax, EL3_EE_READ            ; 0x80 | word addr -> issue read
         out     dx, ax
         ; Poll EepromBusy (command-register bit 15) until the read completes. Each IN advances the
@@ -241,11 +264,5 @@ el3_load_mac_io:
         mov     dx, bx
         add     dx, bp
         add     dx, 2                      ; data register = command + 2
-        in      ax, dx                     ; AX = word (AH = first MAC byte, big-endian)
-        mov     [g_mac + si], ah
-        mov     [g_mac + si + 1], al
-        add     si, 2
-        inc     di
-        cmp     di, 3
-        jb      .macw
+        in      ax, dx                     ; AX = word (MAC words: AH = first byte, big-endian)
         ret
