@@ -18,6 +18,22 @@ el3_init:
         mov     dx, bx
         add     dx, EL3_CMD                 ; DX = command/status register
 
+        ; --- 3C509 (g_nic_gen 0): set ENA (Window 0 Configuration Control bit 0). In ISA mode (ID-port
+        ;     or PnP activation) the driver must set it, else the adapter never drives its IRQ line
+        ;     (3Com 09-0398-002B p. 7-4 step 8, p. 7-15). Before install enables any interrupt source.
+        ;     3C515: unchanged (no write). ---
+        cmp     byte [g_nic_gen], 0
+        jne     .no_ena
+        mov     ax, EL3_CMD_SELECT_WINDOW | EL3_W0_SETUP
+        out     dx, ax
+        push    dx
+        mov     dx, bx
+        add     dx, EL3_W0_CONFIG_CTRL
+        mov     ax, EL3_CFG_ENA
+        out     dx, ax
+        pop     dx
+.no_ena:
+
         ; --- reset the TX and RX engines, waiting out CmdInProgress after each (Linux corkscrew_open /
         ;     el3_up). A 3C515 found by the legacy scan or ISA PnP never had the ID-port global reset. ---
         mov     ax, EL3_CMD_TX_RESET

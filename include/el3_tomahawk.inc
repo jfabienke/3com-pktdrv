@@ -23,4 +23,8 @@ EL3_ID_TAG_BASE         equ 0xD0     ; 0xD0 clears all tags; OR with tag (1..) t
 EL3_ID_ACTIVATE_CFG     equ 0xFF     ; activate at the card's EEPROM-configured I/O base
 EL3_ID_ACTIVATE_SETIO   equ 0xE0     ; alt: OR with (io_base >> 4) to override the base
 
+; ---- Window 0 setup registers (3C509B; 3Com 09-0398-002B ch. 7) ----
+EL3_W0_CONFIG_CTRL      equ 0x04     ; Configuration Control (p. 7-15)
+EL3_CFG_ENA             equ 0x0001   ;   bit 0 ENA: enable the IRQ drivers (ISA: driver must set it)
+
 %endif ; EL3_TOMAHAWK_INC
