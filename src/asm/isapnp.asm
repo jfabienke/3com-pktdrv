@@ -105,11 +105,17 @@ detect_nic_pnp:
         jc      .next
         mov     al, [pnp_csn]
         mov     [pnp_found_csn], al
-        ; generation: the 3C509B PnP id is TCM5090 (a 0x90 byte); the 3C515 family has none
+        ; generation: the 3C509B PnP id is TCM509x -- product 509X, the low nibble varies by model (3Com
+        ; 09-0398-002B p. 7-30) -- so a 0x9x byte; the 3C515 (TCM5051) has none. (Was an exact 0x90 match:
+        ; any 509x other than 5090 was taken for a 3C515.)
         mov     byte [g_nic_gen], 1
-        cmp     byte [pnp_id + 2], 0x90
+        mov     al, [pnp_id + 2]
+        and     al, 0xF0
+        cmp     al, 0x90
         je      .gen_tomahawk
-        cmp     byte [pnp_id + 3], 0x90
+        mov     al, [pnp_id + 3]
+        and     al, 0xF0
+        cmp     al, 0x90
         jne     .next
 .gen_tomahawk:
         mov     byte [g_nic_gen], 0
@@ -211,9 +217,14 @@ detect_nic_pnp:
         mov     ah, al
         mov     al, PNP_R_IRQ
         call    pnp_write_reg
+        ; DMA channel 0: the 3C515 bus master only. The 3C509B's PnP resources are I/O, IRQ and the optional
+        ; boot-ROM memory, and it implements no DMA register (p. 7-5, Table 7-2): leave 0x74 alone there.
+        cmp     byte [g_nic_gen], 0
+        je      .no_dma
         mov     al, PNP_R_DMA
         mov     ah, PNP_DEF_DMA
         call    pnp_write_reg
+.no_dma:
         mov     al, PNP_R_ACTIVATE
         mov     ah, 1
         call    pnp_write_reg
@@ -224,12 +235,15 @@ detect_nic_pnp:
         clc
         ret
 
-; pnp_io_free -- CF=0 if nothing else decodes I/O [BX, BX+0x20), by the ISA PnP I/O range check: with the
+; pnp_io_free -- CF=0 if nothing else decodes I/O [BX, BX+len), by the ISA PnP I/O range check: with the
 ; card inactive and base BX programmed, register 0x31 bit1 makes the card answer every read in its range with
 ; a test pattern (bit0 selects 0x55 or 0xAA) -- another device driving those ports corrupts it. Both
 ; patterns are checked. (Floating-bus 0xFF reads don't work: a real IBM PC/AT returns bus leftovers from
 ; empty ports, so every base looked busy.) On a mismatch [pnp_bad] = the value read. The card must be in
-; Config with logical device 0 selected. Clobbers AX, CX, DX.
+; Config with logical device 0 selected. len = the card's own I/O window, from the isolated identity
+; (g_nic_gen): 0x20 for the 3C515, 0x10 for the 3C509B, which decodes only 16 bytes (p. 1-2, 7-18) -- its
+; range check drives only those, so base+0x10.. read some other value and every base looked in use.
+; Clobbers AX, CX, DX.
 PNP_R_IOCHECK   equ 0x31
 pnp_io_free:
         mov     al, PNP_R_IOBASE_HI
@@ -273,9 +287,12 @@ pnp_io_free:
         call    pnp_write_reg
         pop     ax
         ret
-.all:                                     ; every port of [BX, BX+0x20) must read AH; CF=1 + [pnp_bad] if not
+.all:                                     ; every port of [BX, BX+len) must read AH; CF=1 + [pnp_bad] if not
         mov     dx, bx
-        mov     cx, 0x20
+        mov     cx, 0x20                  ; 3C515: 32-byte window
+        cmp     byte [g_nic_gen], 0
+        jne     .a
+        mov     cx, 0x10                  ; 3C509B: 16-byte window
 .a:     in      al, dx
         cmp     al, ah
         jne     .bad
@@ -306,7 +323,8 @@ pnp_say_busy:
         pop     ax
         ret
 
-; Bases to try, all inside the 3C515's PnP range 0x280-0x3E0 (32-byte aligned), skipping the ones holding
+; Bases to try, all inside the 3C515's PnP range 0x280-0x3E0 (32-byte aligned; also valid 3C509B bases, which
+; are 0x200-0x3E0 in 16-byte steps, p. 7-5, 7-18), skipping the ones holding
 ; standard devices (0x2E0 COM4/COM2, 0x360 LPT1, 0x3A0-0x3DF MDA/CGA/VGA, 0x3E0 COM3/floppy), rarely-used
 ; ones first. The range check only catches a device that out-drives the 3C515 on the bus -- on a real AT an
 ; XT-IDE at 0x300 passed it (the 3C515 won the contention) -- so the usual homes of XT-IDE, NE2000 clones and
