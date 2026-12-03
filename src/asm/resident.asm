@@ -287,13 +287,19 @@ f_release_type:
 ; EL3_TX_START_STEP (up to store-and-forward). Bounded -> safe on a floating bus. Called by the ISR while
 ; servicing TxComplete (every mode: on a real 3C509 only this pop clears TxComplete), and by PIO send_pkt.
 ; Enter DS=CS. Clobbers AX, CX, DX.
+; "Entry present" = TX Status AND g_txs_mask. 3C509: Complete (bit 7) -- the stack reads with it clear when
+; empty, and the register may be written (popped) only after a read with it set (3Com 09-0398-002B p. 6-18).
+; TxComplete in Status stays set while the stack is non-empty, so popping every CM=1 entry is what clears
+; it there; a TX Reset empties the stack itself (Network TX Reset, p. 6-6). 3C515: FFh, any nonzero byte,
+; as before. (The QEMU elink 3c509 model reports completion in bit 0 and never sets bit 7, so there this
+; loop pops nothing; the model clears its readable TxComplete on the ISR's AckIntr(TxComplete) instead.)
 ;------------------------------------------------------------------------------
 tx_status_drain:
         mov     dx, [g_w1_base]
         add     dx, EL3_W1_TX_STATUS
         mov     cx, 8
 .txs:   in      al, dx
-        or      al, al
+        test    al, [g_txs_mask]
         jz      .done
         test    al, EL3_TXS_RESET_MASK
         jz      .pop
@@ -314,6 +320,10 @@ tx_status_drain:
         mov     ax, [g_tx_start]              ; per-generation TX-start (early vs store-forward)
         out     dx, ax
         pop     dx
+        ; 3C509 (mask 80h, bit 0 clear): the TX Reset emptied the status stack, so there is no CM=1 entry
+        ; left to pop and a blind write is not allowed (p. 6-6, 6-18). 3C515 (FFh): pop as before.
+        test    byte [g_txs_mask], 1
+        jz      .done
 .pop:
         xor     al, al
         out     dx, al                  ; pop this entry off the TX status stack
@@ -382,6 +392,7 @@ f_send_pkt:
         ; --- wait for FIFO room before bursting. With early-start enabled the card may still
         ; be draining a prior frame; a fast 286+ doing `rep outsw` can outrun a 2 KB FIFO
         ; (an 8088 loop never does). Require TxFree >= length + 4 (the 2 preamble words).
+        ; On the 3C509B the preamble takes no FIFO space (p. 10-7): there +4 is merely conservative.
         ; Bounded so a wedged card can't hang the caller; a timeout is counted, not fatal. ---
         mov     bx, [bp + F_CX]
         add     bx, 4

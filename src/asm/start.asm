@@ -176,6 +176,8 @@ g_nic_irq:      resw 1              ; detected IRQ
 g_w1_base:      resw 1              ; Window-1 data-register base = io_base + gen delta (FIFO/status/free)
 g_tx_start:     resw 1              ; precomputed SET_TX_START command (early-start vs store-and-forward)
 g_ack_cmd:      resw 1              ; precomputed AckIntr "all but TxComplete": 68FBh 3C509, 6FFBh 3C515 (build_plan)
+g_txs_mask:     resb 1              ; tx_status_drain "entry present" test: 80h (Complete) 3C509, FFh 3C515
+                resb 1              ; pad to word alignment
 g_use_dma:      resb 1             ; 1 = bus-master DMA TX active (3C515, >=286): single-transfer on 286, ring on 386+
 g_use_large:    resb 1             ; 1 = FDDI-sized large frames active (/j AND 3C515): allowLargePackets
 g_rx_len_mask:  resw 1             ; RX length mask: 0x07FF std, 0x1FFF when large (13-bit 3C515 field)
@@ -1642,10 +1644,15 @@ build_plan:
         ; AckIntr argument for "acknowledge every source but TxComplete" (the ISR acks TxComplete only
         ; where it services it). The 3C509 encoding is 0110 1 000 xxxx xxxx: bits 10:8 must be 0
         ; (3Com 09-0398-002B p. 6-3, 6-7) -> 00FBh. The 3C515 keeps 07FBh (bits 9/10 = Dn/UpComplete).
+        ; Same split for tx_status_drain: on the 3C509 a TX Status entry is present only when Complete
+        ; (bit 7) reads 1, and only then may it be popped (p. 6-18) -> 80h; the 3C515 keeps the original
+        ; "any nonzero byte" test -> FFh.
         mov     word [g_ack_cmd], EL3_CMD_ACK_INTR | (0x07FF & ~EL3_ST_TX_COMPLETE)
+        mov     byte [g_txs_mask], 0xFF
         cmp     byte [g_nic_gen], 0
         jne     .ack_done
         mov     word [g_ack_cmd], EL3_CMD_ACK_INTR | (0x00FF & ~EL3_ST_TX_COMPLETE)
+        mov     byte [g_txs_mask], EL3_TXS_COMPLETE
 .ack_done:
         mov     ax, EL3_W1_DELTA_3C509                       ; default: 3C509/B layout
         cmp     byte [g_nic_gen], 0
