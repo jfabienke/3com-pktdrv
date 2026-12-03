@@ -332,8 +332,23 @@ tx_status_drain:
         test    byte [g_txs_mask], 1
         jz      .done
 .pop:
+        mov     ah, al                  ; keep the status for the error test below
         xor     al, al
         out     dx, al                  ; pop this entry off the TX status stack
+        ; 3C509 (mask bit 0 clear): an error disables the transmitter; max collisions needs only TX Enable
+        ; (p. 6-18), a status overflow only the pop (p. 6-19; TX Enable is harmless there). Without this,
+        ; TX stays off after a 16-collision frame. UN/JB never get here (TX Reset path). 3C515: unchanged.
+        test    ah, EL3_TXS_MAX_COLL | EL3_TXS_STAT_OVF
+        jz      .next
+        test    byte [g_txs_mask], 1
+        jnz     .next
+        push    dx
+        mov     dx, [g_nic_io]
+        add     dx, EL3_CMD
+        mov     ax, EL3_CMD_TX_ENABLE
+        out     dx, ax
+        pop     dx
+.next:
         loop    .txs
 .done:
         ret

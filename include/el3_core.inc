@@ -92,6 +92,8 @@ EL3_W1_DELTA_VORTEX     equ 0x10
 EL3_TXS_COMPLETE        equ 0x80     ; a TX status entry is present
 EL3_TXS_RESET_MASK      equ 0x30     ; underrun (0x10) | jabber (0x20) -> needs TxReset
 EL3_TXS_UNDERRUN        equ 0x10     ; the FIFO ran dry mid-frame (fill slower than the wire)
+EL3_TXS_MAX_COLL        equ 0x08     ; maximum collisions: the transmitter is disabled until TX Enable
+EL3_TXS_STAT_OVF        equ 0x04     ; TX Status stack overflow (cleared by the pop)
 
 ; ---- status bits ----
 EL3_ST_INT_LATCH        equ 0x0001
